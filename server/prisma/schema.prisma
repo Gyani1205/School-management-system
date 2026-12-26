@@ -1,0 +1,106 @@
+generator client {
+  provider   = "prisma-client-js"
+  engineType = "client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  SUPER_ADMIN
+  TEACHER
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+}
+
+model User {
+  id           Int              @id @default(autoincrement())
+  name         String
+  email        String           @unique
+  passwordHash String
+  role         Role
+  sections     TeacherSection[]
+  marked       Attendance[]
+  payments     Payment[]
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+}
+
+model Section {
+  id        Int              @id @default(autoincrement())
+  name      String           @unique
+  students  Student[]
+  teachers  TeacherSection[]
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+}
+
+model TeacherSection {
+  teacherId Int
+  sectionId Int
+  teacher   User     @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  section   Section  @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([teacherId, sectionId])
+  @@index([sectionId])
+}
+
+model Student {
+  id         Int          @id @default(autoincrement())
+  rollNo     String       @unique
+  name       String
+  sectionId  Int
+  section    Section      @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+  attendance Attendance[]
+  fee        StudentFee?
+  payments   Payment[]
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  @@index([sectionId])
+}
+
+model Attendance {
+  id         Int              @id @default(autoincrement())
+  studentId  Int
+  date       DateTime         @db.Date
+  status     AttendanceStatus
+  markedById Int
+  student    Student          @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  markedBy   User             @relation(fields: [markedById], references: [id], onDelete: Restrict)
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  @@unique([studentId, date])
+  @@index([date])
+}
+
+// Money is stored as integer paise so that sums are always exact.
+model StudentFee {
+  id         Int      @id @default(autoincrement())
+  studentId  Int      @unique
+  totalPaise Int
+  student    Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+model Payment {
+  id           Int      @id @default(autoincrement())
+  studentId    Int
+  amountPaise  Int
+  paidOn       DateTime @db.Date
+  recordedById Int
+  student      Student  @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  recordedBy   User     @relation(fields: [recordedById], references: [id], onDelete: Restrict)
+  createdAt    DateTime @default(now())
+
+  @@index([studentId])
+  @@index([paidOn])
+}
