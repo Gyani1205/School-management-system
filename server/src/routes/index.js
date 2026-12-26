@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 import { authenticate, requireRole } from '../middleware/auth.js';
 import { requireSectionAccess } from '../middleware/sectionAccess.js';
 import { validate } from '../middleware/validate.js';

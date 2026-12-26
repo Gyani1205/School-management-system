@@ -11,7 +11,7 @@ const pastDate = date
   .refine((value) => value >= '2000-01-01', 'Date is too far in the past');
 const money = (minimum, message) =>
   z
-    .number({ invalid_type_error: 'Amount must be a number' })
+    .number({ error: 'Amount must be a number' })
     .finite()
     .min(minimum, message)
     .max(MAX_RUPEES, 'Amount is too large')
