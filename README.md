@@ -79,18 +79,6 @@ Example questions:
 
 The server enforces these rules on every request; hiding menu items is only a convenience.
 
-## Screenshots
-
-Screenshots have not been added yet. Planned files are listed below; see [`docs/screenshots/`](docs/screenshots/) for capture instructions.
-
-| Screen | Planned file |
-|---|---|
-| Admin dashboard | `admin-dashboard.png` |
-| Teacher dashboard | `teacher-dashboard.png` |
-| Attendance management | `attendance-management.png` |
-| Fee management | `fee-management.png` |
-| Reports | `reports.png` |
-| AI-style chat assistant (rule-based) | `chat-assistant.png` |
 
 ## Technology Stack
 
