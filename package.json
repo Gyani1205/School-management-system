@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "workspaces": ["server", "client"],
-  "engines": { "node": ">=20.19" },
+  "engines": { "node": ">=22" },
   "scripts": {
     "setup:env": "node server/scripts/setup-env.js",
     "db:generate": "npm run db:generate -w server",

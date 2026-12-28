@@ -8,9 +8,9 @@ Built with React, Node.js, Express, PostgreSQL, and Prisma.
 
 - [Features](#features)
 - [User roles](#user-roles)
-- [Screenshots](#screenshots)
 - [Technology stack](#technology-stack)
 - [Application architecture](#application-architecture)
+- [MCP tools](#mcp-tools)
 - [Project structure](#project-structure)
 - [Prerequisites](#prerequisites)
 - [Installation and setup](#installation--setup)
@@ -93,87 +93,117 @@ The server enforces these rules on every request; hiding menu items is only a co
 
 ## Application Architecture
 
+The pages for attendance, fees and reports call the REST API directly. The chat assistant takes a longer route that ends at the same API:
+
 ```text
 React Frontend
-      |
-      | HTTP + JWT
+      |  POST /api/chat  (user's JWT; Super Admin only)
       v
-Express REST API
-      |
-      v
-Authentication & Authorization
+Express Chat API
       |
       v
-Controllers
+Rule-Based Agent
       |
       v
-Services
+MCP Client
+      |  in-memory transport
+      v
+MCP Server
+      |
+      v
+Eight MCP Tools
+      |  HTTP GET, forwarding the same JWT
+      v
+Authenticated REST APIs  (verify the token and role again)
+      |
+      v
+Backend Services
       |
       v
 Prisma ORM
       |
       v
-PostgreSQL Database
-
-Report Chat Assistant
-      |
-      v
-Intent Parser
-      |
-      v
-MCP Client -> MCP Tools (read-only)
-      |
-      | HTTP + the signed-in user's JWT
-      v
-Existing REST API Endpoints
+PostgreSQL
 ```
 
-### MCP tools
+- **The agent never accesses PostgreSQL or Prisma.** It parses the question, calls tools and words the result. It is rule-based and uses no Gemini, OpenAI or other LLM.
+- **Tools call the existing REST API.** They contain no queries of their own.
+- **Identity comes only from the request.** The chat controller passes the caller's `Authorization` header to the API client. No tool accepts a token, user ID or role as an argument.
+- **The REST middleware enforces access.** It verifies the JWT, reads the user's current role from the database and rejects roles that are not explicitly allowed.
+- **MCP is internal.** The client and server are created inside the API process for each chat request. There is no public MCP endpoint.
 
-The assistant retrieves data only through [Model Context Protocol](https://modelcontextprotocol.io) tools (`server/src/mcp/`). Each tool calls one REST endpoint with the caller's own token, so the API's authentication and role checks apply. No tool accepts a token or user ID. The MCP client and server run inside the API process; there is no public MCP endpoint.
+The authentication middleware and login use Prisma themselves; the restriction above applies to the agent and the MCP tools.
 
-| Tool | Endpoint |
-|---|---|
-| `list_sections` | `GET /api/sections` |
-| `get_fees_collected` | `GET /api/reports/fees/collected` |
-| `get_outstanding_fees` | `GET /api/reports/fees/outstanding` |
-| `get_unpaid_students` | `GET /api/reports/fees/unpaid-students` |
-| `get_monthly_fee_comparison` | `GET /api/reports/fees/monthly-comparison` |
-| `get_attendance_percentage` | `GET /api/reports/attendance/percentage` |
-| `get_absences` | `GET /api/reports/attendance/absences` |
-| `compare_section_attendance` | `GET /api/reports/attendance/section-comparison` |
+## MCP Tools
+
+The tools use the [Model Context Protocol](https://modelcontextprotocol.io). All eight are read-only: each sends a single `GET` request and is annotated with `readOnlyHint`.
+
+| Tool | Purpose | REST endpoint | Arguments | Read-only |
+|---|---|---|---|---|
+| `list_sections` | Class sections and their student counts | `GET /api/sections` | None | Yes |
+| `get_fees_collected` | Fees collected between two dates | `GET /api/reports/fees/collected` | `startDate`, `endDate`, `sectionId?` | Yes |
+| `get_outstanding_fees` | Fees still due as of now | `GET /api/reports/fees/outstanding` | `sectionId?` | Yes |
+| `get_unpaid_students` | Students who have paid nothing, with the total they owe | `GET /api/reports/fees/unpaid-students` | `sectionId?` | Yes |
+| `get_monthly_fee_comparison` | This month to date against last month | `GET /api/reports/fees/monthly-comparison` | `asOf?`, `sectionId?` | Yes |
+| `get_attendance_percentage` | Attendance percentage between two dates | `GET /api/reports/attendance/percentage` | `startDate`, `endDate`, `sectionId?` | Yes |
+| `get_absences` | Absent students between two dates | `GET /api/reports/attendance/absences` | `startDate`, `endDate`, `sectionId?` | Yes |
+| `compare_section_attendance` | Sections ranked by attendance | `GET /api/reports/attendance/section-comparison` | `startDate`, `endDate` | Yes |
+
+`?` marks an optional argument. Dates use `YYYY-MM-DD`.
+
+How the parts interact (`server/src/mcp/`):
+
+1. `apiClient.js` builds an HTTP client bound to the caller's `Authorization` header.
+2. `server.js` registers every entry in `tools.js` as a tool that calls that client.
+3. `client.js` connects an MCP client to the server in memory and gives the agent a `call(name, args)` function.
+4. The controller closes the connection when the reply is ready.
+
+Report answers include a link to the matching report page with the same filters.
 
 ## Project Structure
 
 ```text
-school-management-system/
-│
+School-management-system/
 ├── client/
 │   ├── src/
-│   │   ├── api/
-│   │   ├── components/
-│   │   ├── context/
-│   │   ├── pages/
-│   │   └── utils/
+│   │   ├── api/client.js          # Axios instance and token storage
+│   │   ├── components/            # Layout, PaymentTable, ReportShell, ui
+│   │   ├── context/               # AuthContext, ToastContext
+│   │   ├── pages/                 # Login, Dashboard, attendance, fee, report and chat pages
+│   │   ├── utils/                 # format, useFetch, useReportFilters
+│   │   ├── App.jsx                # Routes
+│   │   ├── main.jsx
+│   │   └── index.css
+│   ├── index.html
+│   ├── vite.config.js             # Dev server and /api proxy
 │   └── package.json
-│
 ├── server/
 │   ├── prisma/
 │   │   ├── migrations/
 │   │   ├── schema.prisma
 │   │   └── seed.js
 │   ├── scripts/
+│   │   ├── setup-env.js           # Creates server/.env
+│   │   └── test.js                # Test runner (test database only)
 │   ├── src/
-│   │   ├── chat/
-│   │   ├── config/
-│   │   ├── controllers/
+│   │   ├── chat/                  # agent, parser, dateParser, intents, formatter
+│   │   ├── config/                # env, db
+│   │   ├── controllers/index.js
 │   │   ├── mcp/
-│   │   ├── middleware/
-│   │   ├── routes/
-│   │   ├── services/
-│   │   └── utils/
-│   └── tests/
-│
+│   │   │   ├── apiClient.js
+│   │   │   ├── client.js
+│   │   │   ├── server.js
+│   │   │   └── tools.js
+│   │   ├── middleware/            # auth, sectionAccess, validate, errorHandler
+│   │   ├── routes/index.js
+│   │   ├── services/              # auth, section, attendance, fee, report
+│   │   ├── utils/                 # dates, errors, money
+│   │   ├── validators/schemas.js
+│   │   ├── app.js
+│   │   └── server.js
+│   ├── tests/                     # api, mcp and parser tests
+│   ├── .env.example
+│   └── package.json
 ├── docker-compose.yml
 ├── package.json
 ├── package-lock.json
@@ -185,7 +215,7 @@ school-management-system/
 
 Install the following:
 
-- Node.js 22 or newer (recommended)
+- Node.js 22 or newer (required)
 - npm 10+
 - PostgreSQL 14+ or Docker
 - Git
@@ -426,7 +456,10 @@ npm run build
 
 - English-language chat queries only.
 - The report assistant supports a defined set of intents.
-- No management screens for creating users, students, or sections.
+- Users, students and sections cannot be created, edited or deleted through the app or the API; they come from the seed script. The API only lists sections and students.
+- Login tokens cannot be revoked before they expire (8 hours); logging out only removes the token from the browser.
+- Only the login endpoint is rate-limited.
+- `npm audit` reports high-severity advisories in packages used by the Prisma CLI.
 - Payment reversal and editing are not currently implemented.
 - No holiday calendar.
 - Authentication tokens are stored in localStorage.
