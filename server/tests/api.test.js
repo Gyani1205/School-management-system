@@ -188,12 +188,29 @@ test('chat: fee questions match the database', async () => {
   assertLink(unpaid, '/admin/fees/reports', 'fees/unpaid-students');
   assert.match(unpaid.text, /^1 student has not paid/);
   assert.match(unpaid.breakdown[0], /^B2 /);
+  assert.equal(unpaid.total, `Total unpaid amount: ${inr(1000)}`);
 
   const monthly = await ask('Fee collected this month vs last month.');
   assertLink(monthly, '/admin/fees/reports', 'fees/monthly-comparison');
   const lastStart = addMonths(startOfMonth(today), -1);
   assert.ok(monthly.text.startsWith(inr(await paidBetween(startOfMonth(today), today))), monthly.text);
   assert.ok(monthly.text.includes(inr(await paidBetween(lastStart, addDays(startOfMonth(today), -1)))), monthly.text);
+});
+
+test('chat: the unpaid total is the sum of every unpaid student', async () => {
+  const add = (rollNo, fee) =>
+    prisma.student.create({ data: { name: rollNo, rollNo, sectionId: ids.A, ...(fee && { fee: { create: { totalPaise: fee } } }) } });
+  const extra = [await add('X1', 50_010), await add('X2', 20), await add('X3')]; // X3 has no fee set
+  try {
+    const report = await api.get('/api/reports/fees/unpaid-students').set(as('admin')).expect(200);
+    assert.equal(report.body.totalUnpaid, 1500.3);
+    assert.equal(report.body.totalUnpaid, report.body.students.reduce((paise, s) => paise + Math.round((s.balance ?? 0) * 100), 0) / 100);
+
+    const answer = await ask('Which students have not paid anything yet?');
+    assert.equal(answer.total, `Total unpaid amount: ${inr(1500.3)} (excludes 1 student with no fee set)`);
+  } finally {
+    await prisma.student.deleteMany({ where: { id: { in: extra.map((s) => s.id) } } });
+  }
 });
 
 test('chat: attendance questions match the database', async () => {

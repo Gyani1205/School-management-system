@@ -81,7 +81,7 @@ function Body({ view, data }) {
   if (view === 'unpaid') {
     return (
       <div className="space-y-5">
-        <Stats items={[['Students with no payment', data.count]]} />
+        <Stats items={[['Students with no payment', data.count], ['Total unpaid amount', money(data.totalUnpaid)]]} />
         <Table rows={data.students} rowKey={(s) => s.id} columns={studentColumns} empty="Every student has paid something." />
       </div>
     );

@@ -1,4 +1,4 @@
-// One handler per intent: call a report API, then phrase exactly what it returned.
+// One handler per intent: call an MCP tool, then phrase exactly what it returned.
 import { capped, day, money, percent, period, plural } from './formatter.js';
 
 const reportLink = (path, params) => {
@@ -9,9 +9,9 @@ const feeLink = (view, params = {}) => reportLink('/admin/fees/reports', { view,
 const attendanceLink = (view, params) => reportLink('/admin/attendance/reports', { view, ...params });
 const scope = (section) => (section ? ` for ${section.name}` : '');
 
-async function collected(api, { range, asksStudents, superlative }, section) {
+async function collected(tools, { range, asksStudents, superlative }, section) {
   const params = { ...range, sectionId: section?.id };
-  const report = await api.get('/reports/fees/collected', params);
+  const report = await tools.call('get_fees_collected', params);
   const allTime = range.startDate === '2000-01-01';
   let breakdown = report.bySection.map((s) => `${s.name}: ${money(s.total)}`);
   if (asksStudents) breakdown = breakdown.concat(report.payments.map((p) => `${p.student} (${p.section}): ${money(p.amount)} on ${day(p.paidOn)}`));
@@ -31,9 +31,9 @@ async function collected(api, { range, asksStudents, superlative }, section) {
   };
 }
 
-async function outstanding(api, { asksStudents, superlative }, section) {
+async function outstanding(tools, { asksStudents, superlative }, section) {
   const params = { sectionId: section?.id };
-  const report = await api.get('/reports/fees/outstanding', params);
+  const report = await tools.call('get_outstanding_fees', params);
   let breakdown = report.bySection.map(
     (s) => `${s.name}: ${money(s.outstanding)} due (${money(s.totalPaid)} paid of ${money(s.totalFee)})`,
   );
@@ -56,9 +56,10 @@ async function outstanding(api, { asksStudents, superlative }, section) {
   };
 }
 
-async function unpaid(api, _query, section) {
+async function unpaid(tools, _query, section) {
   const params = { sectionId: section?.id };
-  const report = await api.get('/reports/fees/unpaid-students', params);
+  const report = await tools.call('get_unpaid_students', params);
+  const excluded = report.studentsWithoutFee ? ` (excludes ${plural(report.studentsWithoutFee, 'student')} with no fee set)` : '';
   return {
     text: report.count
       ? `${plural(report.count, 'student')}${scope(section)} ${report.count === 1 ? 'has' : 'have'} not paid anything yet.`
@@ -66,12 +67,13 @@ async function unpaid(api, _query, section) {
     breakdown: capped(
       report.students.map((s) => `${s.name} (${s.section}, ${s.rollNo}): ${s.totalFee === null ? 'fee not set' : `${money(s.balance)} due`}`),
     ),
+    total: report.count ? `Total unpaid amount: ${money(report.totalUnpaid)}${excluded}` : null,
     link: feeLink('unpaid', params),
   };
 }
 
-async function monthly(api, _query, section) {
-  const report = await api.get('/reports/fees/monthly-comparison', { sectionId: section?.id });
+async function monthly(tools, _query, section) {
+  const report = await tools.call('get_monthly_fee_comparison', { sectionId: section?.id });
   const { current, previous, difference, percentChange } = report;
   const change = difference === 0
     ? 'the same as'
@@ -97,9 +99,9 @@ function coverage(range, sections) {
 const withStudentCounts = (bySection, allSections) =>
   bySection.map((s) => ({ ...s, studentCount: allSections.find((a) => a.id === s.sectionId).studentCount }));
 
-async function percentage(api, { range, asksCount }, section, allSections) {
+async function percentage(tools, { range, asksCount }, section, allSections) {
   const params = { ...range, sectionId: section?.id };
-  const report = await api.get('/reports/attendance/percentage', params);
+  const report = await tools.call('get_attendance_percentage', params);
   const link = attendanceLink('percentage', params);
   if (!report.marked) return { text: `No attendance was marked${scope(section)} ${period(range)}, so there is no figure to report.`, breakdown: [], link };
   const counts = `${report.present} present out of ${report.marked} marked entries`;
@@ -114,9 +116,9 @@ async function percentage(api, { range, asksCount }, section, allSections) {
   };
 }
 
-async function absences(api, { range, asksStudents, asksCount }, section, allSections) {
+async function absences(tools, { range, asksStudents, asksCount }, section, allSections) {
   const params = { ...range, sectionId: section?.id };
-  const report = await api.get('/reports/attendance/absences', params);
+  const report = await tools.call('get_absences', params);
   const link = attendanceLink('absences', params);
   if (!report.marked) return { text: `No attendance was marked${scope(section)} ${period(range)}, so I can't say how many were absent.`, breakdown: [], link };
   const single = range.startDate === range.endDate;
@@ -129,8 +131,8 @@ async function absences(api, { range, asksStudents, asksCount }, section, allSec
   };
 }
 
-async function sectionComparison(api, { range, superlative }) {
-  const report = await api.get('/reports/attendance/section-comparison', range);
+async function sectionComparison(tools, { range, superlative }) {
+  const report = await tools.call('compare_section_attendance', range);
   const link = attendanceLink('comparison', range);
   if (!report.sections.length) return { text: `No attendance was marked ${period(range)}, so sections can't be compared.`, breakdown: [], link };
   const high = ['highest', 'best', 'most'].includes(superlative);

@@ -18,17 +18,18 @@ export const router = Router();
 
 const loginLimiter = rateLimit({ windowMs: 15 * 60_000, limit: 30, skipSuccessfulRequests: true, skip: () => env.isTest });
 const admin = [authenticate, requireRole('SUPER_ADMIN')];
+const staff = [authenticate, requireRole('SUPER_ADMIN', 'TEACHER')];
 const query = (schema) => validate(schema, 'query');
 
 router.post('/auth/login', loginLimiter, validate(v.loginBody), auth.login);
 router.get('/auth/me', authenticate, auth.me);
 
-router.get('/sections', authenticate, directory.sections);
-router.get('/students', authenticate, query(v.studentQuery), directory.students);
+router.get('/sections', staff, directory.sections);
+router.get('/students', staff, query(v.studentQuery), directory.students);
 
-router.get('/attendance', authenticate, query(v.attendanceQuery), requireSectionAccess, attendance.sheet);
-router.get('/attendance/history', authenticate, query(v.historyQuery), requireSectionAccess, attendance.history);
-router.post('/attendance', authenticate, validate(v.attendanceBody), requireSectionAccess, attendance.save);
+router.get('/attendance', staff, query(v.attendanceQuery), requireSectionAccess, attendance.sheet);
+router.get('/attendance/history', staff, query(v.historyQuery), requireSectionAccess, attendance.history);
+router.post('/attendance', staff, validate(v.attendanceBody), requireSectionAccess, attendance.save);
 
 router.get('/fees/summary', admin, fees.summary);
 router.get('/fees/students', admin, query(v.studentQuery), fees.students);

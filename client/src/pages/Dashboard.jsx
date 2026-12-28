@@ -9,7 +9,8 @@ export default function Dashboard() {
   return (
     <>
       <PageHeader title={`Welcome, ${user.name}`} subtitle={day(today())} />
-      {user.role === 'SUPER_ADMIN' ? <AdminOverview /> : <TeacherOverview />}
+      {user.role === 'SUPER_ADMIN' && <AdminOverview />}
+      {user.role === 'TEACHER' && <TeacherOverview />}
     </>
   );
 }

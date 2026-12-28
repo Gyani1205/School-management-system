@@ -121,11 +121,27 @@ Report Chat Assistant
 Intent Parser
       |
       v
-Existing REST API Endpoints
+MCP Client -> MCP Tools (read-only)
       |
+      | HTTP + the signed-in user's JWT
       v
-Attendance & Fee Reports
+Existing REST API Endpoints
 ```
+
+### MCP tools
+
+The assistant retrieves data only through [Model Context Protocol](https://modelcontextprotocol.io) tools (`server/src/mcp/`). Each tool calls one REST endpoint with the caller's own token, so the API's authentication and role checks apply. No tool accepts a token or user ID. The MCP client and server run inside the API process; there is no public MCP endpoint.
+
+| Tool | Endpoint |
+|---|---|
+| `list_sections` | `GET /api/sections` |
+| `get_fees_collected` | `GET /api/reports/fees/collected` |
+| `get_outstanding_fees` | `GET /api/reports/fees/outstanding` |
+| `get_unpaid_students` | `GET /api/reports/fees/unpaid-students` |
+| `get_monthly_fee_comparison` | `GET /api/reports/fees/monthly-comparison` |
+| `get_attendance_percentage` | `GET /api/reports/attendance/percentage` |
+| `get_absences` | `GET /api/reports/attendance/absences` |
+| `compare_section_attendance` | `GET /api/reports/attendance/section-comparison` |
 
 ## Project Structure
 
@@ -151,6 +167,7 @@ school-management-system/
 │   │   ├── chat/
 │   │   ├── config/
 │   │   ├── controllers/
+│   │   ├── mcp/
 │   │   ├── middleware/
 │   │   ├── routes/
 │   │   ├── services/

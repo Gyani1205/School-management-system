@@ -4,7 +4,8 @@ import * as attendance from '../services/attendance.service.js';
 import * as fees from '../services/fee.service.js';
 import * as reports from '../services/report.service.js';
 import { runAgent } from '../chat/agent.js';
-import { createApiClient } from '../chat/apiClient.js';
+import { createApiClient } from '../mcp/apiClient.js';
+import { connectTools } from '../mcp/client.js';
 
 const send = (fn, status = 200) => async (req, res) => res.status(status).json(await fn(req));
 
@@ -44,12 +45,14 @@ export const reportController = {
 };
 
 export const chatController = {
-  // The agent receives only an HTTP client bound to the caller's own token.
-  ask: send((req) =>
-    runAgent({
-      message: req.valid.message,
-      pending: req.valid.pending,
-      api: createApiClient(`http://127.0.0.1:${req.socket.localPort}`, req.headers.authorization),
-    }),
-  ),
+  // The agent receives only MCP tools, which call the REST API with the caller's own token.
+  ask: send(async (req) => {
+    const api = createApiClient(`http://127.0.0.1:${req.socket.localPort}`, req.headers.authorization);
+    const tools = await connectTools(api);
+    try {
+      return await runAgent({ message: req.valid.message, pending: req.valid.pending, tools });
+    } finally {
+      await tools.close();
+    }
+  }),
 };

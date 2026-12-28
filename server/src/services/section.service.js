@@ -1,8 +1,16 @@
 import { prisma } from '../config/db.js';
+import { AppError } from '../utils/errors.js';
+
+/** Which sections a user may see. A role not named here sees nothing. */
+function visibleSections(user) {
+  if (user.role === 'SUPER_ADMIN') return {};
+  if (user.role === 'TEACHER') return { teachers: { some: { teacherId: user.id } } };
+  throw new AppError(403, 'You do not have permission to do this');
+}
 
 export async function listSections(user) {
   const sections = await prisma.section.findMany({
-    where: user.role === 'TEACHER' ? { teachers: { some: { teacherId: user.id } } } : {},
+    where: visibleSections(user),
     include: { _count: { select: { students: true } } },
     orderBy: { name: 'asc' },
   });
@@ -14,7 +22,7 @@ export async function listStudents(user, { sectionId, search }) {
     where: {
       sectionId,
       ...(search && { name: { contains: search, mode: 'insensitive' } }),
-      ...(user.role === 'TEACHER' && { section: { teachers: { some: { teacherId: user.id } } } }),
+      section: visibleSections(user),
     },
     include: { section: true },
     orderBy: [{ section: { name: 'asc' } }, { rollNo: 'asc' }],

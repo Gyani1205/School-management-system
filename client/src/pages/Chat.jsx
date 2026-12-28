@@ -65,6 +65,7 @@ export default function Chat() {
                 {m.breakdown?.length > 0 && (
                   <ul className="mt-2 list-disc space-y-0.5 pl-5">{m.breakdown.map((line, n) => <li key={n}>{line}</li>)}</ul>
                 )}
+                {m.total && <p className="mt-2 font-semibold">{m.total}</p>}
                 {m.link && (
                   <p className="mt-3 border-t border-rule pt-2">
                     <Link className="link" to={m.link.url}>{m.link.label}</Link>

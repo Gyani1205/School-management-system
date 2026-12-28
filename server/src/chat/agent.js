@@ -1,6 +1,6 @@
 /**
- * question -> parser (intent, dates, section) -> REST API -> wording.
- * This folder has no database access; an automated test enforces that.
+ * question -> parser (intent, dates, section) -> MCP tool -> REST API -> wording.
+ * This folder has no database or HTTP access; automated tests enforce that.
  */
 import { env } from '../config/env.js';
 import { todayIn } from '../utils/dates.js';
@@ -16,9 +16,9 @@ export const HELP = [
   'Number of absent students, and which section had the lowest attendance',
 ];
 
-const reply = (type, text, extra = {}) => ({ type, text, breakdown: [], link: null, apiCalls: [], pending: null, ...extra });
+const reply = (type, text, extra = {}) => ({ type, text, breakdown: [], total: null, link: null, apiCalls: [], pending: null, toolCalls: [], ...extra });
 
-export async function runAgent({ message, pending, api, today = todayIn(env.timeZone) }) {
+export async function runAgent({ message, pending, tools, today = todayIn(env.timeZone) }) {
   // A bare follow-up such as "last month" completes the question we just asked about.
   const question = pending && !hasTopic(message) ? `${pending} ${message}` : message;
   const parsed = parseQuestion(question, today);
@@ -30,7 +30,7 @@ export async function runAgent({ message, pending, api, today = todayIn(env.time
     return reply('clarification', parsed.reason, { pending: parsed.needsPeriod ? question : null });
   }
 
-  const sections = await api.get('/sections');
+  const sections = await tools.call('list_sections');
   const named = parsed.sections.map((token) => ({
     token,
     section: sections.find((s) => s.name.toLowerCase().split(/\s+/).at(-1) === token),
@@ -45,6 +45,6 @@ export async function runAgent({ message, pending, api, today = todayIn(env.time
   }
   const section = named.length === 1 ? named[0].section : undefined;
 
-  const answer = await handlers[parsed.intent](api, parsed, section, sections);
-  return reply('answer', answer.text, { ...answer, apiCalls: api.calls });
+  const answer = await handlers[parsed.intent](tools, parsed, section, sections);
+  return reply('answer', answer.text, { ...answer, apiCalls: tools.apiCalls, toolCalls: tools.toolCalls });
 }

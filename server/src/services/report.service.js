@@ -45,7 +45,12 @@ export async function unpaidStudents({ sectionId }) {
   const accounts = await getAccounts({ sectionId });
   // A student whose fee is zero owes nothing, so is not "unpaid".
   const unpaid = accounts.filter((a) => a.paymentCount === 0 && a.totalPaise !== 0);
-  return { count: unpaid.length, students: unpaid.map(toAccountDto) };
+  return {
+    count: unpaid.length,
+    totalUnpaid: totals(unpaid).outstanding, // summed in paise; students with no fee set add nothing
+    studentsWithoutFee: unpaid.filter((a) => a.totalPaise === null).length,
+    students: unpaid.map(toAccountDto),
+  };
 }
 
 /** Month to date (up to asOf) against the whole of the previous month. */
